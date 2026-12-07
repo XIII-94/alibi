@@ -1,0 +1,2080 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Алиби за 60 секунд — Telegram Mini App</title>
+    <!-- Telegram WebApp SDK -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Шрифты Inter и JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:ital,wght@0,500;0,700;0,800;1,600&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    animation: {
+                        'pulse-fast': 'pulse 0.75s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'polaroid-drop': 'polaroidDrop 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards',
+                        'stamp-slam': 'stampSlam 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards',
+                        'board-shake': 'boardShake 0.45s ease-in-out',
+                    },
+                    keyframes: {
+                        polaroidDrop: {
+                            '0%': { opacity: '0', transform: 'scale(1.5) rotate(-10deg) translateY(-30px)' },
+                            '70%': { opacity: '1', transform: 'scale(0.97) rotate(3deg) translateY(3px)' },
+                            '100%': { opacity: '1', transform: 'scale(1) rotate(1.5deg) translateY(0)' },
+                        },
+                        stampSlam: {
+                            '0%': { opacity: '0', transform: 'scale(2.8) rotate(-16deg)' },
+                            '65%': { opacity: '1', transform: 'scale(0.94) rotate(-6deg)' },
+                            '100%': { opacity: '1', transform: 'scale(1) rotate(-8deg)' },
+                        },
+                        boardShake: {
+                            '0%, 100%': { transform: 'translate3d(0, 0, 0)' },
+                            '15%': { transform: 'translate3d(-6px, 2px, 0) rotate(-0.4deg)' },
+                            '30%': { transform: 'translate3d(6px, -2px, 0) rotate(0.4deg)' },
+                            '45%': { transform: 'translate3d(-4px, -1px, 0)' },
+                            '60%': { transform: 'translate3d(4px, 1px, 0)' },
+                            '75%': { transform: 'translate3d(-2px, 0, 0)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        :root {
+            --safe-top: calc(var(--tg-content-safe-area-inset-top, 0px) + var(--tg-safe-area-inset-top, 0px) + env(safe-area-inset-top, 0px));
+            --safe-bottom: calc(var(--tg-safe-area-inset-bottom, 0px) + env(safe-area-inset-bottom, 0px));
+        }
+
+        /* Текстура пробковой детективной доски с подсветкой настольной лампы */
+        body {
+            background-color: #1e140c;
+            background-image: 
+                radial-gradient(circle at 50% 20%, rgba(251, 191, 36, 0.14) 0%, rgba(28, 18, 12, 0.55) 60%, rgba(12, 8, 5, 0.94) 100%),
+                radial-gradient(rgba(255, 224, 185, 0.06) 1px, transparent 0),
+                radial-gradient(rgba(0, 0, 0, 0.35) 1.5px, transparent 0);
+            background-size: 100% 100%, 18px 18px, 11px 11px;
+            background-position: 0 0, 0 0, 5px 7px;
+            color: #f8fafc;
+            min-height: 100dvh;
+            min-height: var(--tg-viewport-stable-height, 100dvh);
+            padding-bottom: calc(20px + var(--safe-bottom));
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+            overflow-x: hidden;
+        }
+
+        button, [role="button"], label, select {
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        input, select {
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        button, [role="button"], label, select {
+            touch-action: manipulation;
+        }
+
+        input, select {
+            user-select: text;
+        }
+
+        .tma-header {
+            padding-top: calc(10px + var(--safe-top));
+        }
+
+        /* Деревянная рамка пробковой доски */
+        .corkboard-frame {
+            background-color: #362317;
+            background-image:
+                radial-gradient(circle at 50% 30%, rgba(253, 224, 71, 0.1) 0%, transparent 70%),
+                radial-gradient(rgba(255, 235, 205, 0.07) 1px, transparent 0),
+                radial-gradient(rgba(15, 9, 5, 0.32) 1.2px, transparent 0);
+            background-size: 100% 100%, 14px 14px, 9px 9px;
+            box-shadow: 
+                inset 0 0 36px rgba(0, 0, 0, 0.78),
+                0 20px 40px -12px rgba(0, 0, 0, 0.85),
+                0 0 0 4px #1c110a,
+                0 0 0 6px #4a3121;
+        }
+
+        /* Карточка дела (манильская папка) */
+        .case-folder {
+            background: linear-gradient(165deg, #fdf8ee 0%, #f4ead5 100%);
+            color: #1c1917;
+            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.55), 0 2px 5px rgba(0, 0, 0, 0.35);
+            border: 1px solid #d6c7ab;
+        }
+
+        /* Полароид-карточка */
+        .polaroid-card {
+            background: #fcfaf5;
+            color: #1c1917;
+            padding: 9px 9px 14px 9px;
+            box-shadow: 0 12px 24px rgba(0, 0, 0, 0.6), 0 3px 6px rgba(0, 0, 0, 0.4);
+            border: 1px solid #e7e0d0;
+            transition: transform 0.25s ease, box-shadow 0.25s ease;
+        }
+        @media (min-width: 640px) {
+            .polaroid-card {
+                padding: 12px 12px 18px 12px;
+            }
+        }
+        .polaroid-card:hover {
+            transform: scale(1.02) rotate(0deg) !important;
+            z-index: 25;
+        }
+
+        /* Стикер секретного конверта */
+        .secret-envelope {
+            background: repeating-linear-gradient(
+                -45deg,
+                #18181b,
+                #18181b 12px,
+                #27272a 12px,
+                #27272a 24px
+            );
+            box-shadow: 0 12px 26px rgba(0, 0, 0, 0.65);
+        }
+
+        /* Защитная шторка секретных слов */
+        .redacted-blur {
+            filter: blur(9px);
+            opacity: 0.35;
+            transition: all 0.2s ease;
+        }
+        .redacted-revealed {
+            filter: blur(0);
+            opacity: 1;
+            transition: all 0.15s ease;
+        }
+
+        /* Красная нить SVG */
+        .red-thread {
+            stroke: #dc2626;
+            stroke-width: 2.5;
+            fill: none;
+            stroke-linecap: round;
+            filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.7));
+            transition: d 0.25s ease;
+        }
+
+        .red-thread-urgent {
+            stroke: #ef4444;
+            stroke-width: 3.2;
+            stroke-dasharray: 1000;
+            stroke-dashoffset: 1000;
+            animation: drawThread 0.55s ease-out forwards;
+        }
+
+        @keyframes drawThread {
+            to { stroke-dashoffset: 0; }
+        }
+
+        /* Чернильный штамп ВЕРЮ / ВРЁТ */
+        .ink-stamp {
+            border-width: 5px;
+            border-style: solid;
+            text-transform: uppercase;
+            letter-spacing: 0.14em;
+            mix-blend-mode: multiply;
+            mask-image: radial-gradient(circle, rgba(0,0,0,0.95) 60%, rgba(0,0,0,0.65) 100%);
+        }
+
+        /* Скроллбар */
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: #1a110b; }
+        ::-webkit-scrollbar-thumb { background: #573b28; border-radius: 9999px; }
+    </style>
+</head>
+<body class="antialiased flex flex-col">
+
+    <!-- ВЕРХНЯЯ ПАНЕЛЬ (ШАПКА С УЧЁТОМ SAFE AREA TELEGRAM MINI APP) -->
+    <header class="tma-header sticky top-0 z-40 bg-[#18100a]/95 backdrop-blur-md border-b border-amber-900/40 px-3 sm:px-4 pb-2.5 shadow-lg">
+        <div class="max-w-7xl mx-auto flex items-center justify-between gap-2">
+            <!-- Логотип -->
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 shadow-inner shrink-0">
+                    <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                        <h1 class="text-sm sm:text-xl font-black tracking-tight text-amber-50 uppercase truncate">
+                            Алиби за <span class="text-amber-400">60 сек</span>
+                        </h1>
+                        <span id="deckCounterBadge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-stone-900 text-amber-300 border border-amber-800/50">
+                            Дело 1 из 30
+                        </span>
+                    </div>
+                    <p class="text-[11px] text-stone-400 truncate" id="tmaSubtitle">Детективный патигейм для компании</p>
+                </div>
+            </div>
+
+            <!-- Правые кнопки управления (высота >= 44-48px под палец) -->
+            <div class="flex items-center gap-1.5 shrink-0">
+                <span id="deckCounterMobile" class="sm:hidden inline-flex items-center px-2 py-1.5 rounded-xl text-xs font-mono font-bold bg-stone-900 text-amber-300 border border-amber-800/50">
+                    1/30
+                </span>
+
+                <!-- Кнопка в Лобби -->
+                <button id="backToLobbyBtn" onclick="returnToLobbyConfirm()" class="hidden min-h-[44px] px-3 rounded-xl bg-stone-800 active:bg-stone-700 text-stone-200 border border-stone-700 transition text-xs sm:text-sm font-bold flex items-center gap-1.5" title="Лобби и настройки">
+                    <span>⚙️</span> <span class="hidden md:inline">Настройки</span>
+                </button>
+
+                <!-- Переключатель звука -->
+                <button id="soundToggleBtn" onclick="toggleSound()" class="min-h-[44px] min-w-[44px] px-2.5 rounded-xl bg-stone-900 active:bg-stone-800 text-stone-200 border border-stone-700 transition flex items-center justify-center gap-1.5 text-sm font-medium" title="Включить или выключить звук">
+                    <span id="soundIconOn">
+                        <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z" />
+                        </svg>
+                    </span>
+                    <span id="soundIconOff" class="hidden">
+                        <svg class="w-5 h-5 text-red-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M17.25 9.75L19.5 12m0 0l2.25 2.25M19.5 12l2.25-2.25M19.5 12l-2.25 2.25m-10.5-6l4.72-4.72a.75.75 0 011.28.531V19.94a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.506-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.395C2.806 8.757 3.63 8.25 4.51 8.25H6.75z" />
+                        </svg>
+                    </span>
+                    <span class="hidden md:inline text-xs font-semibold" id="soundLabel">Звук ВКЛ</span>
+                </button>
+
+                <!-- Кнопка Правила -->
+                <button onclick="openRulesModal()" class="min-h-[44px] px-3 rounded-xl bg-amber-500/20 active:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition flex items-center gap-1 text-xs sm:text-sm font-bold">
+                    <span>📜</span> <span class="hidden xs:inline sm:inline">Правила</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- ЭКРАН 1: СТАРТОВОЕ ЛОББИ И НАСТРОЙКИ ПАРТИИ                           -->
+    <!-- ===================================================================== -->
+    <main id="lobbyScreen" class="flex-1 max-w-6xl w-full mx-auto p-3 sm:p-6 lg:py-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            
+            <!-- ЛЕВАЯ КОЛОНКА: СОСТАВ ИГРОКОВ И ЛИДЕРБОРД -->
+            <section class="lg:col-span-7 bg-stone-950/90 border border-amber-900/40 rounded-3xl p-4 sm:p-7 shadow-2xl">
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-3.5 mb-4 border-b border-stone-800">
+                    <div>
+                        <span class="text-[11px] font-mono font-bold uppercase tracking-widest text-amber-400">Группа (3–8 игроков)</span>
+                        <h2 class="text-lg sm:text-2xl font-black text-white mt-0.5">Подозреваемые и Детективы</h2>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="shareGameResults()" class="min-h-[40px] px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/40 text-xs font-bold flex items-center gap-1.5 transition">
+                            <span>✈️</span> Поделиться
+                        </button>
+                        <button onclick="resetLeaderboardConfirm()" class="min-h-[40px] px-2.5 text-xs font-semibold text-stone-400 hover:text-red-400 underline transition">
+                            Сброс
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Список игроков -->
+                <div id="lobbyPlayersList" class="space-y-2.5 mb-4">
+                    <!-- Рендерится через JS -->
+                </div>
+
+                <!-- Форма добавления игрока -->
+                <form onsubmit="addPlayer(event)" class="flex flex-col sm:flex-row gap-2.5 pt-3.5 border-t border-stone-800/80">
+                    <input 
+                        type="text" 
+                        id="newPlayerName" 
+                        placeholder="Имя нового участника..." 
+                        maxlength="20"
+                        class="flex-1 min-h-[48px] bg-stone-900 border border-stone-700 rounded-xl px-4 text-sm text-white placeholder-stone-500 focus:outline-none focus:border-amber-500 transition"
+                    >
+                    <button type="submit" class="min-h-[48px] px-5 rounded-xl bg-stone-800 active:bg-stone-700 text-amber-400 font-bold text-sm border border-stone-700 transition shrink-0">
+                        + Добавить игрока
+                    </button>
+                </form>
+                <p class="text-xs text-stone-400 mt-3 flex items-center gap-1.5">
+                    <span>💡</span> Нажмите на аватар слева от имени, чтобы выбрать нуарный образ.
+                </p>
+            </section>
+
+            <!-- ПРАВАЯ КОЛОНКА: НАСТРОЙКИ ТАЙМЕРА И РЕЖИМОВ -->
+            <section class="lg:col-span-5 space-y-4">
+                <div class="bg-stone-950/90 border border-amber-900/40 rounded-3xl p-4 sm:p-7 shadow-2xl space-y-5">
+                    <div class="border-b border-stone-800 pb-3">
+                        <span class="text-[11px] font-mono font-bold uppercase tracking-widest text-amber-400">Параметры раунда</span>
+                        <h2 class="text-lg sm:text-xl font-black text-white mt-0.5">Настройки допроса</h2>
+                    </div>
+
+                    <!-- Настройка длительности Алиби -->
+                    <div>
+                        <label class="block text-sm font-bold text-stone-200 mb-2">
+                            ⏱️ Длительность фазы «Алиби»:
+                        </label>
+                        <div class="grid grid-cols-3 gap-2" id="alibiDurationGroup">
+                            <button type="button" onclick="setAlibiDuration(45)" data-val="45" class="dur-btn min-h-[48px] rounded-xl font-mono text-sm font-extrabold border transition">
+                                45 сек
+                            </button>
+                            <button type="button" onclick="setAlibiDuration(60)" data-val="60" class="dur-btn min-h-[48px] rounded-xl font-mono text-sm font-extrabold border transition">
+                                60 сек
+                            </button>
+                            <button type="button" onclick="setAlibiDuration(90)" data-val="90" class="dur-btn min-h-[48px] rounded-xl font-mono text-sm font-extrabold border transition">
+                                90 сек
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Настройка длительности Перекрёстного допроса -->
+                    <div>
+                        <label class="block text-sm font-bold text-stone-200 mb-2">
+                            ⚖️ Перекрёстный допрос:
+                        </label>
+                        <div class="grid grid-cols-3 gap-2" id="interrogationDurationGroup">
+                            <button type="button" onclick="setInterrogationDuration(15)" data-val="15" class="int-btn min-h-[48px] rounded-xl font-mono text-sm font-extrabold border transition">
+                                15 сек
+                            </button>
+                            <button type="button" onclick="setInterrogationDuration(30)" data-val="30" class="int-btn min-h-[48px] rounded-xl font-mono text-sm font-extrabold border transition">
+                                30 сек
+                            </button>
+                            <button type="button" onclick="setInterrogationDuration(45)" data-val="45" class="int-btn min-h-[48px] rounded-xl font-mono text-sm font-extrabold border transition">
+                                45 сек
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Переключатель режима Внезапная улика -->
+                    <div class="p-3.5 rounded-2xl bg-red-950/30 border border-red-500/30">
+                        <div class="flex items-center justify-between gap-3">
+                            <div>
+                                <div class="text-sm font-extrabold text-red-300 flex items-center gap-1.5">
+                                    <span>🚨</span> Внезапная улика
+                                </div>
+                                <p id="suddenHintText" class="text-xs text-stone-300 mt-1 leading-relaxed">
+                                    Третья полароид-улика вбросится со звуком сирены на 35-й секунде оправдания.
+                                </p>
+                            </div>
+                            <button 
+                                type="button" 
+                                id="suddenModeSwitch" 
+                                onclick="toggleSuddenModeSetting()"
+                                class="w-14 h-8 rounded-full p-1 transition-colors duration-200 bg-red-600 shrink-0 flex items-center">
+                                <span id="suddenModeKnob" class="w-6 h-6 rounded-full bg-white shadow transform translate-x-6 transition-transform duration-200"></span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Кнопка запуска игры -->
+                    <button onclick="startGameFromLobby()" class="w-full min-h-[56px] py-3.5 px-6 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-600 active:from-amber-400 active:to-amber-500 text-stone-950 font-black text-base sm:text-lg shadow-xl shadow-amber-600/20 transition transform active:scale-[0.98] flex items-center justify-center gap-2">
+                        <span>🗂️</span> ОТКРЫТЬ ДЕЛО И НАЧАТЬ
+                    </button>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- ЭКРАН 2: ИГРОВОЙ СТОЛ (ДЕТЕКТИВНАЯ ПРОБКОВАЯ ДОСКА УЛИК)              -->
+    <!-- ===================================================================== -->
+    <main id="gameScreen" class="hidden flex-1 max-w-7xl w-full mx-auto p-2.5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
+        
+        <!-- КОЛОНКА ТАБЛИЦЫ ЛИДЕРОВ (На мобильных снизу после доски, на десктопе слева) -->
+        <aside class="order-2 lg:order-1 lg:col-span-3 bg-stone-950/90 border border-amber-900/40 rounded-2xl p-4 shadow-xl space-y-3.5">
+            <div class="flex items-center justify-between border-b border-stone-800 pb-2.5">
+                <h2 class="text-xs font-extrabold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                    <span>🏆</span> Таблица следствия
+                </h2>
+                <button onclick="shareGameResults()" class="min-h-[36px] px-2.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 text-xs font-bold flex items-center gap-1 transition">
+                    <span>✈️</span> В чат
+                </button>
+            </div>
+
+            <div id="gameScoreboardList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
+                <!-- Рендерится через JS -->
+            </div>
+
+            <!-- Карточка текущего Подозреваемого -->
+            <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-2.5">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span id="sidebarSuspectAvatar" class="text-2xl shrink-0">🕵️</span>
+                    <div class="text-xs text-stone-300 leading-snug truncate">
+                        Под допросом:<br>
+                        <strong id="sidebarSuspectName" class="text-amber-400 font-black text-sm">Игрок 1</strong>
+                    </div>
+                </div>
+                <span class="text-[10px] font-mono text-stone-400 text-right leading-tight">Нажмите на аватар,<br>чтобы сменить</span>
+            </div>
+        </aside>
+
+        <!-- ОСНОВНАЯ ИГРОВАЯ КОЛОНКА: ФАЗЫ + ПРОБКОВАЯ ДОСКА + УПРАВЛЕНИЕ -->
+        <section class="order-1 lg:order-2 lg:col-span-9 space-y-3.5 sm:space-y-5">
+            
+            <!-- ПАНЕЛЬ ИНДИКАЦИИ ФАЗ -->
+            <div class="bg-stone-950/90 border border-amber-900/40 rounded-2xl p-1.5 grid grid-cols-4 gap-1 text-center text-[11px] sm:text-sm font-bold shadow-lg">
+                <div id="stepBadge1" class="py-2 px-1 rounded-xl bg-amber-500 text-stone-950 transition truncate">1. Брифинг</div>
+                <div id="stepBadge2" class="py-2 px-1 rounded-xl text-stone-400 transition truncate">2. Алиби</div>
+                <div id="stepBadge3" class="py-2 px-1 rounded-xl text-stone-400 transition truncate">3. Допрос</div>
+                <div id="stepBadge4" class="py-2 px-1 rounded-xl text-stone-400 transition truncate">4. Вердикт</div>
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- ДЕТЕКТИВНАЯ ПРОБКОВАЯ ДОСКА УЛИК С КРАСНЫМИ НИТЯМИ (SVG)      -->
+            <!-- ============================================================= -->
+            <div id="corkboardContainer" class="corkboard-frame rounded-2xl sm:rounded-3xl p-3.5 sm:p-7 relative overflow-hidden">
+                
+                <!-- Слой динамических красных нитей SVG поверх доски -->
+                <svg id="redThreadsSvg" class="absolute inset-0 w-full h-full pointer-events-none z-10">
+                    <path id="threadClue1" class="red-thread" d="" />
+                    <path id="threadClue2" class="red-thread" d="" />
+                    <path id="threadClue3" class="red-thread red-thread-urgent hidden" d="" />
+                </svg>
+
+                <!-- ВЕРХНИЙ РЯД ДОСКИ: ПАПКА ДЕЛА + КОНВЕРТ С СЕКРЕТНЫМИ СЛОВАМИ -->
+                <div class="relative z-20 grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-5 items-start mb-5 sm:mb-7">
+                    
+                    <!-- МАНИЛЬСКАЯ ПАПКА ДЕЛА (7 колонок) -->
+                    <div id="caseCardEl" class="md:col-span-7 case-folder rounded-xl p-4 sm:p-6 relative transform -rotate-1">
+                        <!-- Красная канцелярская кнопка -->
+                        <div id="pinCase" class="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-gradient-to-br from-red-500 to-red-800 border-2 border-red-200 shadow-md mx-auto -mt-6 sm:-mt-7 mb-2 relative">
+                            <div class="w-1.5 h-1.5 rounded-full bg-white/70 absolute top-0.5 left-0.5"></div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2.5 border-b-2 border-stone-300">
+                            <span id="caseNumberTag" class="font-mono font-extrabold text-xs px-2 py-0.5 bg-stone-900 text-amber-400 rounded">
+                                ДЕЛО №01
+                            </span>
+                            <span class="font-mono text-[10px] sm:text-[11px] font-bold text-red-700 border border-red-700/60 px-2 py-0.5 rounded uppercase tracking-wider">
+                                СЕКРЕТНО
+                            </span>
+                        </div>
+
+                        <div class="text-[10px] sm:text-[11px] font-mono font-bold uppercase tracking-wider text-stone-500 mb-1">
+                            Фабула происшествия:
+                        </div>
+                        <h2 id="crimeText" class="text-base sm:text-xl md:text-2xl font-black text-stone-900 leading-snug">
+                            Кто-то подменил воду в офисном аквариуме на газировку
+                        </h2>
+
+                        <div class="mt-3.5 pt-2 border-t border-stone-300/80 flex items-center justify-between text-xs font-mono text-stone-600">
+                            <span class="truncate">Подозр.: <strong id="cardSuspectName" class="text-stone-950 font-extrabold">Игрок 1</strong></span>
+                            <span class="shrink-0">Скепсис: <strong id="boardSkepticismTag" class="text-red-700 font-extrabold">0</strong></span>
+                        </div>
+
+                        <!-- Анимированный чернильный штамп -->
+                        <div id="verdictStampEl" class="hidden pointer-events-none absolute inset-0 flex items-center justify-center z-30">
+                            <div id="verdictStampText" class="ink-stamp px-5 py-1.5 rounded-xl font-mono text-4xl sm:text-5xl font-black text-emerald-700 border-emerald-700 bg-emerald-500/10">
+                                ВЕРЮ
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- СЕКРЕТНЫЙ КОНВЕРТ ПОДОЗРЕВАЕМОГО (5 колонок) -->
+                    <div class="md:col-span-5 secret-envelope rounded-2xl p-3.5 sm:p-5 border-2 border-amber-500/40 relative transform rotate-1">
+                        <!-- Жёлтая кнопка -->
+                        <div class="w-4 h-4 rounded-full bg-gradient-to-br from-amber-300 to-amber-600 border border-amber-100 shadow mx-auto -mt-5 sm:-mt-6 mb-2"></div>
+
+                        <div class="flex items-center justify-between gap-2 mb-2">
+                            <span class="text-xs font-mono font-extrabold uppercase tracking-wider text-amber-400">
+                                🤫 Тайные слова
+                            </span>
+                            <button 
+                                type="button"
+                                onclick="toggleSecretWordsClick()"
+                                class="min-h-[36px] text-xs font-bold px-2.5 py-1 rounded-lg bg-stone-800 active:bg-stone-700 text-amber-200 border border-stone-600 transition">
+                                👁️ Показать
+                            </button>
+                        </div>
+
+                        <!-- Защитная шторка со словами -->
+                        <div 
+                            id="secretWordsShield"
+                            onmousedown="revealSecrets(true)" 
+                            onmouseup="revealSecrets(false)" 
+                            onmouseleave="revealSecrets(false)"
+                            ontouchstart="revealSecrets(true)" 
+                            ontouchend="revealSecrets(false)"
+                            ontouchcancel="revealSecrets(false)"
+                            class="relative rounded-xl bg-stone-950 border border-dashed border-amber-500/40 p-2.5 sm:p-3 cursor-pointer overflow-hidden min-h-[116px] flex items-center justify-center">
+                            
+                            <div id="secretWordsGrid" class="w-full space-y-1.5 text-center redacted-blur">
+                                <div id="secretWord1" class="py-1 px-2.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-mono font-extrabold text-sm">пузырьки</div>
+                                <div id="secretWord2" class="py-1 px-2.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-mono font-extrabold text-sm">инвестиция</div>
+                                <div id="secretWord3" class="py-1 px-2.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-mono font-extrabold text-sm">дедушка</div>
+                            </div>
+
+                            <div id="secretOverlayHint" class="absolute inset-0 flex flex-col items-center justify-center bg-stone-950/80 backdrop-blur-[2px] p-3 text-center">
+                                <span class="text-lg mb-1">🔒</span>
+                                <span class="text-xs font-bold text-amber-100 leading-snug">
+                                    Удерживайте пальцем или нажмите «Показать»
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- НИЖНИЙ РЯД ДОСКИ: ПОЛАРОИД-КАРТОЧКИ УЛИК (2 в ряд на мобильном, 3-я снизу по центру) -->
+                <div id="polaroidsGrid" class="relative z-20 grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-5 pt-1">
+                    
+                    <!-- ПОЛАРОИД УЛИКА №1 -->
+                    <div id="polaroidCard1" class="polaroid-card rounded-sm transform -rotate-2 relative">
+                        <div id="pinClue1" class="w-4 h-4 rounded-full bg-gradient-to-br from-red-500 to-red-800 border border-red-200 shadow mx-auto -mt-4 sm:-mt-5 mb-1.5 sm:mb-2"></div>
+                        <div class="bg-stone-900 rounded-sm h-20 sm:h-28 mb-2 sm:mb-3 flex flex-col items-center justify-center relative overflow-hidden border border-stone-700">
+                            <span class="absolute top-1 left-1.5 font-mono text-[9px] sm:text-[10px] font-bold text-amber-400/90">CLUE #01</span>
+                            <div id="clue1Illustration" class="text-amber-400 mt-2"></div>
+                        </div>
+                        <p id="clue1Text" class="font-mono text-[11px] sm:text-sm font-extrabold text-stone-900 text-center leading-snug">
+                            Пустая бутылка из-под лимонада
+                        </p>
+                    </div>
+
+                    <!-- ПОЛАРОИД УЛИКА №2 -->
+                    <div id="polaroidCard2" class="polaroid-card rounded-sm transform rotate-2 relative">
+                        <div id="pinClue2" class="w-4 h-4 rounded-full bg-gradient-to-br from-red-500 to-red-800 border border-red-200 shadow mx-auto -mt-4 sm:-mt-5 mb-1.5 sm:mb-2"></div>
+                        <div class="bg-stone-900 rounded-sm h-20 sm:h-28 mb-2 sm:mb-3 flex flex-col items-center justify-center relative overflow-hidden border border-stone-700">
+                            <span class="absolute top-1 left-1.5 font-mono text-[9px] sm:text-[10px] font-bold text-amber-400/90">CLUE #02</span>
+                            <div id="clue2Illustration" class="text-sky-400 mt-2"></div>
+                        </div>
+                        <p id="clue2Text" class="font-mono text-[11px] sm:text-sm font-extrabold text-stone-900 text-center leading-snug">
+                            Инструкция к блендеру
+                        </p>
+                    </div>
+
+                    <!-- ПОЛАРОИД УЛИКА №3 (ВНЕЗАПНАЯ УЛИКА — НА МОБИЛЬНОМ СНИЗУ ПО ЦЕНТРУ НА 2 КОЛОНКИ) -->
+                    <div id="polaroidCard3" class="hidden polaroid-card rounded-sm border-2 border-red-500 bg-red-50 transform rotate-1 relative col-span-2 md:col-span-1 max-w-[280px] md:max-w-none mx-auto w-full">
+                        <div id="pinClue3" class="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-gradient-to-br from-red-400 to-red-700 border-2 border-white shadow mx-auto -mt-4 sm:-mt-5 mb-1.5 sm:mb-2"></div>
+                        <div class="bg-red-950 rounded-sm h-20 sm:h-28 mb-2 sm:mb-3 flex flex-col items-center justify-center relative overflow-hidden border border-red-600">
+                            <span class="absolute top-1 left-1.5 font-mono text-[9px] sm:text-[10px] font-black text-red-200 bg-red-600/90 px-1.5 py-0.5 rounded">🚨 ВНЕЗАПНАЯ УЛИКА</span>
+                            <svg class="w-9 h-9 sm:w-12 sm:h-12 text-red-400 mt-3" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+                            </svg>
+                        </div>
+                        <p id="suddenClueText" class="font-mono text-xs font-extrabold text-red-950 text-center leading-snug">
+                            Запись с камеры наблюдения...
+                        </p>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- ПАНЕЛЬ УПРАВЛЕНИЯ ФАЗЫ 1: БРИФИНГ                             -->
+            <!-- ============================================================= -->
+            <div id="phase1Controls" class="bg-stone-950/90 border border-amber-900/40 rounded-2xl p-3.5 sm:p-5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shadow-xl">
+                <button onclick="skipToNextCase()" class="min-h-[52px] px-5 rounded-xl bg-stone-800 active:bg-stone-700 text-stone-200 font-bold text-sm border border-stone-700 transition flex items-center justify-center gap-2">
+                    <span>🔄</span> Другое дело
+                </button>
+
+                <button id="startAlibiBtn" onclick="startAlibiPhase()" class="min-h-[56px] sm:flex-1 px-6 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 active:from-amber-400 active:to-amber-500 text-stone-950 font-black text-base sm:text-lg shadow-lg shadow-amber-500/20 transition transform active:scale-[0.98] flex items-center justify-center gap-2">
+                    <span>🎙️</span> НАЧАТЬ ОПРАВДАНИЕ (60 СЕК)
+                </button>
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- ПАНЕЛЬ УПРАВЛЕНИЯ ФАЗЫ 2: АЛИБИ (ОБРАТНЫЙ ОТСЧЁТ)             -->
+            <!-- ============================================================= -->
+            <div id="phase2Controls" class="hidden bg-stone-950/95 border border-amber-900/50 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-xl">
+                <div class="flex flex-col sm:flex-row items-center justify-between gap-3 bg-stone-900 border border-stone-800 rounded-2xl p-3.5">
+                    <div class="flex items-center gap-3.5 w-full sm:w-auto">
+                        <div id="alibiTimerDisplay" class="font-mono text-5xl sm:text-6xl font-black text-amber-400 tracking-tight shrink-0">
+                            60
+                        </div>
+                        <div>
+                            <div class="text-xs font-extrabold uppercase tracking-wider text-amber-400">Идёт оправдание</div>
+                            <div class="text-xs text-stone-300 mt-0.5 leading-snug">Упомяните улики с доски и 3 тайных слова!</div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+                        <button id="pauseAlibiBtn" onclick="toggleAlibiPause()" class="min-h-[48px] px-4 rounded-xl bg-stone-800 active:bg-stone-700 text-white font-bold text-xs sm:text-sm border border-stone-700 transition">
+                            ⏸️ Пауза
+                        </button>
+                        <button onclick="startInterrogationPhase()" class="min-h-[48px] px-4 rounded-xl bg-emerald-500/20 active:bg-emerald-500/30 text-emerald-300 font-bold text-xs sm:text-sm border border-emerald-500/40 transition">
+                            ⏭️ Завершить
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Прогресс-бар времени -->
+                <div class="w-full h-3 bg-stone-900 rounded-full overflow-hidden border border-stone-800">
+                    <div id="alibiProgressBar" class="h-full bg-gradient-to-r from-emerald-500 via-amber-500 to-red-500 transition-all duration-300" style="width: 100%;"></div>
+                </div>
+
+                <!-- Защищённая кнопка подсмотра слов во время речи -->
+                <button 
+                    type="button"
+                    onmousedown="revealSecrets(true)"
+                    onmouseup="revealSecrets(false)"
+                    onmouseleave="revealSecrets(false)"
+                    ontouchstart="revealSecrets(true)"
+                    ontouchend="revealSecrets(false)"
+                    ontouchcancel="revealSecrets(false)"
+                    class="w-full min-h-[48px] px-4 rounded-xl bg-amber-500/15 active:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition">
+                    <span>👁</span> Подсмотреть мои слова (удерживать)
+                </button>
+
+                <!-- Кнопки интерактивных действий во время речи (минимум 54px для удобного тапа) -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button id="manualSuddenBtn" onclick="triggerSuddenClue()" class="min-h-[54px] px-5 rounded-xl bg-gradient-to-r from-red-600 to-rose-600 active:from-red-500 active:to-rose-500 text-white font-black text-sm sm:text-base shadow-lg shadow-red-600/25 transition transform active:scale-[0.98] flex items-center justify-center gap-2">
+                        <span>🚨</span> Вбросить внезапную улику
+                    </button>
+
+                    <button onclick="incrementSkepticism()" class="min-h-[54px] px-5 rounded-xl bg-stone-800 active:bg-stone-700 text-amber-400 font-extrabold text-sm sm:text-base border border-amber-500/40 transition transform active:scale-[0.98] flex items-center justify-center gap-2">
+                        <span>🤨</span> Сомнительно!
+                        <span id="skepticismBadge" class="ml-1 px-2.5 py-0.5 rounded-full bg-amber-500 text-stone-950 font-mono text-sm font-black">0</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- ПАНЕЛЬ УПРАВЛЕНИЯ ФАЗЫ 3: ПЕРЕКРЁСТНЫЙ ДОПРОС                 -->
+            <!-- ============================================================= -->
+            <div id="phase3Controls" class="hidden bg-stone-950/95 border-2 border-amber-500/50 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xl">
+                <div class="flex flex-col sm:flex-row items-center justify-between gap-3.5">
+                    <div class="flex items-center gap-3.5 w-full sm:w-auto">
+                        <div id="interrogationTimerDisplay" class="font-mono text-5xl font-black text-amber-400 shrink-0">
+                            30
+                        </div>
+                        <div>
+                            <div class="text-sm font-black uppercase tracking-wider text-white">⚖️ Перекрёстный допрос</div>
+                            <p class="text-xs text-stone-300 mt-0.5">
+                                Детективы задают до 3 быстрых вопросов в лоб!
+                            </p>
+                        </div>
+                    </div>
+
+                    <button onclick="startVerdictPhase()" class="w-full sm:w-auto min-h-[52px] px-6 rounded-xl bg-emerald-500 active:bg-emerald-400 text-stone-950 font-black text-sm sm:text-base shadow-lg shadow-emerald-500/20 transition shrink-0">
+                        Перейти к вердикту →
+                    </button>
+                </div>
+
+                <!-- Шаблоны-подсказки вопросов для Детективов -->
+                <div class="bg-stone-900/90 border border-stone-800 rounded-xl p-3.5">
+                    <div class="text-[11px] font-mono font-bold uppercase tracking-wider text-amber-400 mb-1.5">
+                        💡 Подсказки для Детективов:
+                    </div>
+                    <ul id="interrogationPromptsList" class="text-xs text-stone-300 space-y-1.5 list-disc list-inside leading-relaxed">
+                        <!-- Заполняется динамически -->
+                    </ul>
+                </div>
+            </div>
+
+            <!-- ============================================================= -->
+            <!-- ПАНЕЛЬ УПРАВЛЕНИЯ ФАЗЫ 4: ВЕРДИКТ И КАЛЬКУЛЯТОР ОЧКОВ         -->
+            <!-- ============================================================= -->
+            <div id="phase4Controls" class="hidden bg-stone-950/95 border border-amber-900/50 rounded-3xl p-4 sm:p-7 space-y-5 shadow-2xl">
+                <div class="border-b border-stone-800 pb-3.5 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <span class="text-xs font-mono font-extrabold uppercase tracking-widest text-emerald-400">Фаза 4 • Итоги</span>
+                        <h3 class="text-lg sm:text-2xl font-black text-white mt-0.5">Вердикт и подсчёт очков</h3>
+                    </div>
+                    <div class="text-xs text-stone-300 bg-stone-900 px-3 py-1.5 rounded-xl border border-stone-800">
+                        Скепсис: <strong id="verdictSkepticismCount" class="text-amber-400 font-mono">0</strong> 🤨
+                    </div>
+                </div>
+
+                <!-- 1. СЕКРЕТНЫЕ СЛОВА -->
+                <div class="space-y-2.5">
+                    <div class="text-sm font-extrabold text-stone-200">
+                        1. Вскрытие секретных слов (<span id="verdictSuspectName" class="text-amber-400">Игрок 1</span>):
+                    </div>
+                    <div id="verdictWordsContainer" class="space-y-2.5">
+                        <!-- Генерируется для 3 слов -->
+                    </div>
+                </div>
+
+                <!-- 2. ГОЛОСА ДЕТЕКТИВОВ -->
+                <div class="bg-stone-900/90 border border-stone-800 rounded-2xl p-3.5 sm:p-4 space-y-3">
+                    <div>
+                        <div class="text-xs font-extrabold uppercase tracking-wider text-amber-400">
+                            2. Голосование Детективов: «Верю» или «Врёт»?
+                        </div>
+                        <p class="text-xs text-stone-400 mt-0.5 leading-relaxed">
+                            Нажмите на Детектива, чтобы переключить голос. «Верю» даёт +1 Подозреваемому; если большинство сказало «Врёт», голосовавшие «Врёт» получают по +1.
+                        </p>
+                    </div>
+
+                    <div id="detectiveVotesList" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <!-- Кнопки голосования -->
+                    </div>
+                </div>
+
+                <!-- 3. ШТРАФ ПОДОЗРЕВАЕМОМУ -->
+                <div class="bg-stone-900/90 border border-stone-800 rounded-2xl p-3.5">
+                    <label class="flex items-center gap-3 cursor-pointer min-h-[44px]">
+                        <input type="checkbox" id="penaltyCheckbox" onchange="recalculatePreviewScores()" class="w-6 h-6 accent-red-500 rounded cursor-pointer shrink-0">
+                        <span class="text-xs sm:text-sm text-stone-200 leading-snug">
+                            <strong class="text-red-400">Штраф −1 очко Подозреваемому:</strong> не уложился в таймер или забыл упомянуть улику
+                        </span>
+                    </label>
+                </div>
+
+                <!-- ПРЕДПРОСМОТР ОЧКОВ ЗА РАУНД -->
+                <div class="bg-stone-900 border border-stone-800 rounded-2xl p-3.5">
+                    <div class="text-xs font-mono font-bold uppercase tracking-wider text-stone-400 mb-2">
+                        Начисление за этот раунд:
+                    </div>
+                    <div id="roundScorePreview" class="flex flex-wrap gap-2">
+                        <!-- Бейджи игроков -->
+                    </div>
+                </div>
+
+                <!-- ФИНАЛЬНАЯ КНОПКА С АНИМАЦИЕЙ ШТАМПА -->
+                <button id="commitVerdictBtn" onclick="commitScoresWithStamp()" class="w-full min-h-[56px] py-3.5 px-6 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 active:from-emerald-400 active:to-teal-400 text-stone-950 font-black text-base sm:text-lg shadow-xl shadow-emerald-500/20 transition transform active:scale-[0.98] flex items-center justify-center gap-2">
+                    <span>🔏</span> Зафиксировать вердикт и передать ход
+                </button>
+            </div>
+
+        </section>
+    </main>
+
+    <!-- МОДАЛЬНОЕ ОКНО: ПРАВИЛА ИГРЫ -->
+    <div id="rulesModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div class="bg-stone-950 border border-amber-800/50 rounded-3xl max-w-2xl w-full p-5 sm:p-8 shadow-2xl space-y-4 my-auto">
+            <div class="flex items-center justify-between border-b border-stone-800 pb-3.5">
+                <h2 class="text-lg sm:text-2xl font-black text-amber-50 flex items-center gap-2">
+                    <span>📜</span> Правила: «Алиби за 60 секунд»
+                </h2>
+                <button onclick="closeRulesModal()" class="min-w-[44px] min-h-[44px] rounded-xl bg-stone-800 active:bg-stone-700 text-stone-300 transition flex items-center justify-center">✕</button>
+            </div>
+
+            <div class="space-y-3.5 text-sm text-stone-300 leading-relaxed max-h-[62vh] overflow-y-auto pr-1">
+                <div class="p-3.5 rounded-2xl bg-stone-900 border border-stone-800">
+                    <h3 class="font-extrabold text-amber-400 mb-1">🎭 Суть игры</h3>
+                    <p>Один игрок становится <strong>Подозреваемым</strong>, остальные — <strong>Детективами</strong>. Подозреваемый должен за отведённое время придумать убедительное оправдание «преступлению» и найденным уликам на доске.</p>
+                </div>
+
+                <div>
+                    <h3 class="font-extrabold text-white mb-1.5">⏱️ Ход раунда:</h3>
+                    <ol class="list-decimal list-inside space-y-1.5 text-stone-300">
+                        <li><strong>Брифинг:</strong> Подозреваемый тайно смотрит свои <strong>3 секретных слова</strong>.</li>
+                        <li><strong>Алиби:</strong> Подозреваемый оправдывается, упоминая все улики с доски и незаметно вплетая 3 тайных слова.</li>
+                        <li><strong>Внезапная улика:</strong> В разгар оправдания на доске появляется 3-я полароид-улика — её нужно мгновенно вписать в свою историю!</li>
+                        <li><strong>Перекрёстный допрос:</strong> Детективы задают до 3 быстрых вопросов в лоб.</li>
+                        <li><strong>Вердикт:</strong> Детективы голосуют («Верю» или «Врёт») и называют угаданные секретные слова.</li>
+                    </ol>
+                </div>
+
+                <div class="p-3.5 rounded-2xl bg-emerald-950/30 border border-emerald-500/30">
+                    <h3 class="font-extrabold text-emerald-400 mb-1">🏆 Очки:</h3>
+                    <ul class="space-y-1 text-xs sm:text-sm">
+                        <li>• <strong>+1 очко</strong> Подозреваемому за каждый голос «Верю».</li>
+                        <li>• <strong>+1 очко</strong> Подозреваемому за каждое неугаданное тайное слово в речи.</li>
+                        <li>• <strong>−1 очко</strong> штраф, если не успел договорить или забыл улику.</li>
+                        <li>• <strong>+2 очка</strong> Детективу за угаданное секретное слово.</li>
+                        <li>• <strong>+1 очко</strong> Детективу за голос «Врёт», если большинство не поверило.</li>
+                    </ul>
+                </div>
+            </div>
+
+            <button onclick="closeRulesModal()" class="w-full min-h-[52px] rounded-xl bg-amber-500 active:bg-amber-400 text-stone-950 font-black text-base transition">
+                Понятно, вернуться в игру
+            </button>
+        </div>
+    </div>
+
+    <!-- КАСТОМНОЕ МОДАЛЬНОЕ ОКНО ПОДТВЕРЖДЕНИЯ -->
+    <div id="customModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-stone-950 border border-stone-700 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+            <h3 id="customModalTitle" class="text-lg font-black text-white">Подтверждение</h3>
+            <p id="customModalText" class="text-sm text-stone-300 leading-relaxed">Вы уверены?</p>
+            <div class="flex items-center justify-end gap-2 pt-2">
+                <button onclick="closeCustomModal()" class="min-h-[44px] px-4 rounded-xl bg-stone-800 active:bg-stone-700 text-stone-300 font-bold text-sm transition">Отмена</button>
+                <button id="customModalConfirm" class="min-h-[44px] px-4 rounded-xl bg-red-600 active:bg-red-500 text-white font-bold text-sm transition">Подтвердить</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ВСПЛЫВАЮЩЕЕ УВЕДОМЛЕНИЕ (ТОСТ) -->
+    <div id="toastNotification" class="fixed bottom-5 left-4 right-4 sm:left-auto sm:right-5 z-50 hidden bg-stone-950 border border-amber-500/60 text-amber-50 px-4 py-3 rounded-2xl shadow-2xl text-xs sm:text-sm font-bold flex items-center gap-2.5">
+        <span id="toastIcon">📌</span>
+        <span id="toastText">Сообщение</span>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 0. ИНТЕГРАЦИЯ TELEGRAM WEBAPP SDK (TMA) + HAPTICS + WAKE LOCK
+        // =========================================================================
+        const tg = window.Telegram?.WebApp;
+
+        const TmaBridge = {
+            isTelegramEnv() {
+                return Boolean(tg && tg.platform && tg.platform !== 'unknown');
+            },
+
+            init() {
+                if (!tg) return;
+                try {
+                    tg.ready?.();
+                    tg.expand?.();
+                    tg.disableVerticalSwipes?.();
+                    tg.setHeaderColor?.('#1e140c');
+                    tg.setBackgroundColor?.('#1e140c');
+                    if (this.isTelegramEnv()) {
+                        const subtitle = document.getElementById('tmaSubtitle');
+                        if (subtitle) {
+                            subtitle.textContent = 'Telegram Mini App • Доска улик';
+                        }
+                    }
+                } catch (e) {
+                    // Безопасный фолбэк для старых клиентов Telegram
+                }
+            },
+
+            getTelegramUserFirstName() {
+                return tg?.initDataUnsafe?.user?.first_name?.trim() || null;
+            },
+
+            hapticImpact(style = 'medium') {
+                if (!this.isTelegramEnv()) return;
+                try {
+                    tg.HapticFeedback?.impactOccurred?.(style);
+                } catch (e) {}
+            },
+
+            hapticNotify(type = 'success') {
+                if (!this.isTelegramEnv()) return;
+                try {
+                    tg.HapticFeedback?.notificationOccurred?.(type);
+                } catch (e) {}
+            }
+        };
+
+        // Защита от затухания экрана во время активного раунда (Screen Wake Lock API)
+        let wakeLockSentinel = null;
+        async function requestScreenWakeLock() {
+            try {
+                if ('wakeLock' in navigator && !wakeLockSentinel) {
+                    wakeLockSentinel = await navigator.wakeLock.request('screen');
+                    wakeLockSentinel.addEventListener('release', () => {
+                        wakeLockSentinel = null;
+                    });
+                }
+            } catch (e) {
+                // Игнорируем в браузерах без поддержки Wake Lock
+            }
+        }
+
+        function releaseScreenWakeLock() {
+            try {
+                if (wakeLockSentinel) {
+                    wakeLockSentinel.release();
+                    wakeLockSentinel = null;
+                }
+            } catch (e) {}
+        }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && (state.phase === 'alibi' || state.phase === 'interrogation')) {
+                requestScreenWakeLock();
+            }
+        });
+
+        // =========================================================================
+        // 1. ВСТРОЕННАЯ БАЗА КОНТЕНТА (30 ДЕЛ И 15 ВНЕЗАПНЫХ УЛИК)
+        // =========================================================================
+        const CASES_DB = [
+            { id: 1, crime: "Кто-то подменил воду в офисном аквариуме на газировку", clues: ["Пустая бутылка из-под лимонада", "Инструкция к блендеру"], secret_words: ["пузырьки", "инвестиция", "дедушка"] },
+            { id: 2, crime: "Пропали все стулья из переговорки перед приездом начальства", clues: ["Моток синей изоленты", "Билет в планетарий"], secret_words: ["гравитация", "комфорт", "баклажан"] },
+            { id: 3, crime: "В подъезде всю ночь играл гимн из колонки на 5-м этаже", clues: ["Порванный тапок", "Чек на 3 килограмма гречки"], secret_words: ["акустика", "совесть", "календарь"] },
+            { id: 4, crime: "Кто-то заказал на имя соседа 40 коробок пиццы с ананасами", clues: ["Скриншот прогноза погоды", "Пластиковая корона"], secret_words: ["дипломатия", "ананас", "пароль"] },
+            { id: 5, crime: "На даче исчезла вся малина, но кто-то аккуратно полил грядки", clues: ["Резиновые сапоги разного размера", "Записка «Я всё объясню»"], secret_words: ["витамины", "компромисс", "горизонт"] },
+            { id: 6, crime: "В групповом чате друзей ночью удалили все сообщения за год", clues: ["Зарядка без провода", "Фотография голубя крупным планом"], secret_words: ["архив", "случайность", "барабан"] },
+            { id: 7, crime: "Кто-то перекрасил садового гнома тёщи в неоново-зелёный", clues: ["Кисточка для теней", "Просроченный йогурт"], secret_words: ["дизайн", "традиция", "кактус"] },
+            { id: 8, crime: "В тренажёрном зале кто-то приклеил все гантели к полу", clues: ["Тюбик суперклея", "Справка из бассейна"], secret_words: ["мотивация", "баланс", "пингвин"] },
+            { id: 9, crime: "Во время корпоратива кто-то увёл диджея и включил аудиокнигу", clues: ["Флешка с надписью «Важно»", "Один наушник"], secret_words: ["атмосфера", "интеллект", "компот"] },
+            { id: 10, crime: "Пропал торт со дня рождения, но свечи остались стоять на столе", clues: ["Салфетка в шоколаде", "Карта созвездий"], secret_words: ["калории", "жест", "эскалатор"] },
+            { id: 11, crime: "Кто-то привязал 20 воздушных шаров к чужому самокату", clues: ["Насос для мяча", "Чек из аптеки"], secret_words: ["аэродинамика", "праздник", "крокодил"] },
+            { id: 12, crime: "В офисной микроволновке кто-то разогревал целую рыбу в фольге", clues: ["Освежитель воздуха", "Журнал по вязанию"], secret_words: ["аромат", "культура", "трактор"] },
+            { id: 13, crime: "На парковке кто-то аккуратно обмотал чужую машину пищевой плёнкой", clues: ["Рулон фольги", "Перчатка садовника"], secret_words: ["герметичность", "забота", "фламинго"] },
+            { id: 14, crime: "Кто-то поменял все обои на компьютерах в офисе на фото Николаса Кейджа", clues: ["Стикер с паролем от Wi-Fi", "Пустая кружка с надписью «Босс»"], secret_words: ["харизма", "вирус", "пельмени"] },
+            { id: 15, crime: "В кофейне кто-то подменил сахар в сахарницах на соль", clues: ["Пакетик корицы", "Старый проездной"], secret_words: ["контраст", "бодрость", "телескоп"] },
+            { id: 16, crime: "Исчезла дверь от шкафа в съёмной квартире", clues: ["Отвёртка без ручки", "Каталог обоев"], secret_words: ["минимализм", "сквозняк", "паспорт"] },
+            { id: 17, crime: "Кто-то привёл на пикник живого гуся и оставил его у мангала", clues: ["Буханка белого хлеба", "Солнцезащитные очки"], secret_words: ["лидерство", "шашлык", "ипотека"] },
+            { id: 18, crime: "В лифте кто-то повесил картину в золотой раме и поставил табурет", clues: ["Молоток", "Флаер на скидку в суши"], secret_words: ["галерея", "уют", "метеорит"] },
+            { id: 19, crime: "Кто-то отправил директору случайный стикер с котом в 3 часа ночи", clues: ["Разряженный пауэрбанк", "Упаковка ромашкового чая"], secret_words: ["интуиция", "бессонница", "алгоритм"] },
+            { id: 20, crime: "На свадьбе кто-то заменил шампанское на столе молодых на яблочный сок", clues: ["Штопор", "Брошюра о здоровом сне"], secret_words: ["трезвость", "тост", "дирижабль"] },
+            { id: 21, crime: "В библиотеке кто-то расставил все книги строго по цвету обложки", clues: ["Линейка", "Фантик от ириски"], secret_words: ["эстетика", "порядок", "кастрюля"] },
+            { id: 22, crime: "Кто-то вырыл яму посреди двора и воткнул туда табличку «Не копать»", clues: ["Детское ведёрко", "Компас"], secret_words: ["археология", "интрига", "валенок"] },
+            { id: 23, crime: "Пропал пульт от телевизора за минуту до финала чемпионата", clues: ["Батарейки формата ААА", "Подушка с дивана"], secret_words: ["напряжение", "пауза", "верблюд"] },
+            { id: 24, crime: "Кто-то включил автополив газона прямо во время семейной фотосессии", clues: ["Зонт-трость", "Секундомер"], secret_words: ["динамика", "ракурс", "чебурек"] },
+            { id: 25, crime: "В магазине кто-то переставил все ценники на отделе с сыром", clues: ["Маркер", "Список покупок на салфетке"], secret_words: ["экономика", "дегустация", "паровоз"] },
+            { id: 26, crime: "Кто-то оставил на ресепшене отеля чемодан, набитый мягкими игрушками", clues: ["Бирка от багажа", "Путеводитель по Крыму"], secret_words: ["ностальгия", "таможня", "плюш"] },
+            { id: 27, crime: "На репетиции группы кто-то настроил гитару так, чтобы она звучала как сирена", clues: ["Медиатор", "Беруши"], secret_words: ["эксперимент", "ритм", "холодильник"] },
+            { id: 28, crime: "Кто-то напечатал 200 копий одной и той же фотографии своего кота на офисном принтере", clues: ["Пачка бумаги А4", "Степлер без скоб"], secret_words: ["маркетинг", "пушистик", "дедлайн"] },
+            { id: 29, crime: "В аквапарке кто-то съехал с горки в деловом костюме", clues: ["Галстук", "Водонепроницаемый чехол"], secret_words: ["дресс-код", "скорость", "саксофон"] },
+            { id: 30, crime: "Кто-то заперся в кладовке на вечеринке и отказался выходить без пиццы", clues: ["Фонарик", "Настольная игра без кубиков"], secret_words: ["убежище", "переговоры", "единорог"] }
+        ];
+
+        const SUDDEN_CLUES_DB = [
+            "Запись с камеры наблюдения, где вы 40 секунд сосредоточенно танцуете со шваброй.",
+            "Ваш отпечаток пальца, найденный внутри чужого ботинка.",
+            "Голосовое сообщение на 7 минут, отправленное самому себе шёпотом ровно за час до событий.",
+            "Показания свидетеля: он клянётся, что в тот момент вы говорили с сильным французским акцентом.",
+            "История браузера: за 5 минут до происшествия вы гуглили «как вести себя естественно, если все на тебя смотрят».",
+            "Тёплая варёная картофелина без кожуры, которую нашли у вас в кармане.",
+            "Охранник утверждает, что вы покидали место событий, быстро двигаясь задом наперёд.",
+            "Записка вашим почерком на месте происшествия: «План Б сработал идеально».",
+            "Будильник на вашем телефоне, сработавший ровно в момент «преступления» с подписью «НЕ ЗАБУДЬ СДЕЛАТЬ ЭТО».",
+            "Обрывок списка дел, где первые два пункта жирно зачёркнуты, а третий оторван.",
+            "Ваша любимая кружка, найденная на месте событий — но внутри неё сухой песок и три скрепки.",
+            "Свежий чек на 12 пар одинаковых жёлтых резиновых перчаток.",
+            "Фото с домофона, где вы стоите в солнцезащитных очках в три часа ночи и показываете в камеру большой палец.",
+            "Ваш пропуск, аккуратно приклеенный скотчем ко лбу ближайшего манекена (или статуэтки).",
+            "Случайный скриншот из вашего телефона: вы пытались продать на доске объявлений «небольшую тайну, недорого»."
+        ];
+
+        const NOIR_AVATARS = ["🕵️", "🕶️", "👩‍💼", "📸", "🎓", "🦊", "🎩", "🧐"];
+
+        // =========================================================================
+        // 2. ЗВУКОВОЙ СИНТЕЗАТОР (WEB AUDIO API) С РАЗБЛОКИРОВКОЙ НА iOS
+        // =========================================================================
+        const SoundFX = {
+            ctx: null,
+            enabled: true,
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+            },
+
+            tick(urgent = false) {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(urgent ? 960 : 620, now);
+                osc.frequency.exponentialRampToValueAtTime(110, now + 0.04);
+                gain.gain.setValueAtTime(urgent ? 0.16 : 0.07, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.05);
+            },
+
+            siren() {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(420, now);
+                osc.frequency.linearRampToValueAtTime(880, now + 0.22);
+                osc.frequency.linearRampToValueAtTime(440, now + 0.44);
+                osc.frequency.linearRampToValueAtTime(920, now + 0.65);
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.75);
+            },
+
+            gavel() {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(215, now);
+                osc.frequency.exponentialRampToValueAtTime(52, now + 0.14);
+                gain.gain.setValueAtTime(0.35, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.16);
+            },
+
+            stamp() {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(140, now);
+                osc.frequency.exponentialRampToValueAtTime(38, now + 0.18);
+                gain.gain.setValueAtTime(0.32, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.2);
+            },
+
+            gong() {
+                if (!this.enabled) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                [220, 277.18, 329.63].forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.05);
+                    gain.gain.setValueAtTime(0.18, now + idx * 0.05);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + idx * 0.05);
+                    osc.stop(now + 1.15);
+                });
+            }
+        };
+
+        // Разблокировка Web Audio API по первому касанию на iOS Safari и Telegram WebView
+        function unlockAudioOnFirstTouch() {
+            SoundFX.init();
+            window.removeEventListener('touchstart', unlockAudioOnFirstTouch);
+            window.removeEventListener('pointerdown', unlockAudioOnFirstTouch);
+        }
+        window.addEventListener('touchstart', unlockAudioOnFirstTouch, { passive: true });
+        window.addEventListener('pointerdown', unlockAudioOnFirstTouch, { passive: true });
+
+        // =========================================================================
+        // 3. СОСТОЯНИЕ ИГРЫ И LOCALSTORAGE
+        // =========================================================================
+        const STORAGE_KEY = 'alibi60_tma_state_v1';
+
+        let state = {
+            players: [
+                { id: 1, name: "Игрок 1", avatar: "🕵️", score: 0 },
+                { id: 2, name: "Игрок 2", avatar: "🕶️", score: 0 },
+                { id: 3, name: "Игрок 3", avatar: "📸", score: 0 },
+                { id: 4, name: "Игрок 4", avatar: "🎓", score: 0 }
+            ],
+            nextPlayerId: 5,
+            suspectIndex: 0,
+
+            settings: {
+                alibiDuration: 60,
+                interrogationDuration: 30,
+                suddenClueEnabled: true
+            },
+
+            unusedCaseIndices: [],
+            usedCasesCount: 0,
+            currentCase: null,
+            unusedSuddenIndices: [],
+            suddenClueTriggered: false,
+
+            screen: 'lobby',
+            phase: 'briefing',
+            secretsPinnedOpen: false,
+
+            activeTimerId: null,
+            alibiTimeLeft: 60,
+            alibiPaused: false,
+            interrogationTimeLeft: 30,
+
+            skepticismCount: 0,
+            wordOutcomes: [],
+            detectiveVotes: {}
+        };
+
+        function saveToStorage() {
+            try {
+                const payload = {
+                    players: state.players,
+                    nextPlayerId: state.nextPlayerId,
+                    settings: state.settings
+                };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+            } catch (e) {}
+        }
+
+        function loadFromStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed.players) && parsed.players.length >= 3) {
+                        state.players = parsed.players;
+                        state.nextPlayerId = parsed.nextPlayerId || (state.players.length + 1);
+                    }
+                    if (parsed.settings) {
+                        state.settings = { ...state.settings, ...parsed.settings };
+                    }
+                }
+            } catch (e) {}
+
+            // Автоподстановка имени пользователя Telegram на 1-е место, если оно пустое или дефолтное
+            const tgFirstName = TmaBridge.getTelegramUserFirstName();
+            if (tgFirstName && state.players.length > 0 && (!state.players[0].name || state.players[0].name === "Игрок 1")) {
+                state.players[0].name = tgFirstName.slice(0, 20);
+            }
+        }
+
+        // =========================================================================
+        // 5. ТОЧНАЯ ГЕОМЕТРИЯ КРАСНЫХ НИТЕЙ НА ДОСКЕ УЛИК (OFFSET + SVG)
+        // =========================================================================
+        function drawRedThreads() {
+            const board = document.getElementById('corkboardContainer');
+            const svg = document.getElementById('redThreadsSvg');
+            if (!board || !svg || board.offsetParent === null) return;
+
+            // Используем offsetLeft/offsetTop вверх по дереву до corkboardContainer,
+            // чтобы CSS transform: scale() при анимациях не искажал координаты нитей
+            function getPinCenterInBoard(pinId) {
+                const el = document.getElementById(pinId);
+                if (!el || el.offsetParent === null) return null;
+
+                let x = el.offsetWidth / 2;
+                let y = el.offsetHeight / 2;
+                let current = el;
+
+                while (current && current !== board) {
+                    x += current.offsetLeft || 0;
+                    y += current.offsetTop || 0;
+                    current = current.offsetParent;
+                }
+
+                return { x, y };
+            }
+
+            const pCase = getPinCenterInBoard('pinCase');
+            const p1 = getPinCenterInBoard('pinClue1');
+            const p2 = getPinCenterInBoard('pinClue2');
+            const p3 = getPinCenterInBoard('pinClue3');
+
+            function makeSagPath(a, b, sag = 20) {
+                if (!a || !b) return '';
+                const midX = (a.x + b.x) / 2;
+                const midY = (a.y + b.y) / 2 + sag;
+                return `M ${a.x.toFixed(1)} ${a.y.toFixed(1)} Q ${midX.toFixed(1)} ${midY.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
+            }
+
+            document.getElementById('threadClue1').setAttribute('d', makeSagPath(pCase, p1, 22));
+            document.getElementById('threadClue2').setAttribute('d', makeSagPath(pCase, p2, 18));
+
+            const thread3 = document.getElementById('threadClue3');
+            if (p3 && state.suddenClueTriggered) {
+                thread3.classList.remove('hidden');
+                thread3.setAttribute('d', makeSagPath(pCase, p3, 28));
+            } else {
+                thread3.classList.add('hidden');
+            }
+        }
+
+        window.addEventListener('resize', drawRedThreads);
+        window.addEventListener('orientationchange', () => setTimeout(drawRedThreads, 120));
+
+        // =========================================================================
+        // 6. ШЕРИНГ РЕЗУЛЬТАТОВ В TELEGRAM / БУФЕР ОБМЕНА
+        // =========================================================================
+        async function shareGameResults() {
+            TmaBridge.hapticImpact('light');
+            const sorted = [...state.players].sort((a, b) => b.score - a.score);
+            const lines = sorted.map((p, idx) => `${idx === 0 ? '👑' : `${idx + 1}.`} ${p.avatar} ${p.name} — ${p.score} очк.`);
+            const shareText = `🕵️ «Алиби за 60 секунд» — итоги нашего расследования:\n\n${lines.join('\n')}\n\nСыграем в компании?`;
+            const appUrl = window.location.href;
+
+            if (TmaBridge.isTelegramEnv() && typeof tg.openTelegramLink === 'function') {
+                const tgShareUrl = `https://t.me/share/url?url=${encodeURIComponent(appUrl)}&text=${encodeURIComponent(shareText)}`;
+                tg.openTelegramLink(tgShareUrl);
+                return;
+            }
+
+            const fullClipboardPayload = `${shareText}\n${appUrl}`;
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                try {
+                    await navigator.clipboard.writeText(fullClipboardPayload);
+                    showToast('📋 Ссылка и итоги скопированы!');
+                    return;
+                } catch (e) {}
+            }
+
+            // Фолбэк для старых WebView
+            const ta = document.createElement('textarea');
+            ta.value = fullClipboardPayload;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand('copy');
+                showToast('📋 Ссылка и итоги скопированы!');
+            } catch (e) {
+                showToast('⚠️ Не удалось скопировать ссылку');
+            }
+            document.body.removeChild(ta);
+        }
+
+        // =========================================================================
+        // 7. ЛОББИ: УПРАВЛЕНИЕ ИГРОКАМИ И НАСТРОЙКАМИ
+        // =========================================================================
+        function renderLobby() {
+            const list = document.getElementById('lobbyPlayersList');
+            list.innerHTML = '';
+
+            state.players.forEach((p, idx) => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between gap-2.5 p-2.5 sm:p-3 rounded-2xl bg-stone-900/90 border border-stone-800 transition';
+                row.innerHTML = `
+                    <div class="flex items-center gap-2.5 flex-1 min-w-0">
+                        <button 
+                            type="button"
+                            onclick="cyclePlayerAvatar(${p.id})"
+                            title="Сменить аватар"
+                            class="w-11 h-11 rounded-xl bg-amber-500/15 active:bg-amber-500/30 border border-amber-500/40 text-2xl flex items-center justify-center shrink-0 transition">
+                            ${p.avatar}
+                        </button>
+                        <div class="flex-1 min-w-0">
+                            <input 
+                                type="text" 
+                                value="${escapeHtml(p.name)}" 
+                                onchange="renamePlayer(${p.id}, this.value)"
+                                maxlength="20"
+                                class="bg-transparent text-sm sm:text-base font-extrabold text-white focus:outline-none focus:bg-stone-800 rounded px-1.5 py-0.5 w-full truncate"
+                            >
+                            <div class="text-[11px] text-stone-400 px-1.5">
+                                ${idx === 0 ? 'Начнёт первым под допросом' : `Участник №${idx + 1}`}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <span class="px-2.5 py-1.5 rounded-xl bg-stone-950 border border-stone-800 font-mono text-xs sm:text-sm font-extrabold ${
+                            p.score > 0 ? 'text-emerald-400' : p.score < 0 ? 'text-red-400' : 'text-stone-300'
+                        }">
+                            ${p.score} очк.
+                        </span>
+                        ${state.players.length > 3 ? `
+                            <button type="button" onclick="removePlayer(${p.id})" class="w-10 h-10 rounded-xl bg-stone-800 active:bg-red-950 text-stone-400 hover:text-red-400 flex items-center justify-center text-sm transition" title="Удалить">
+                                ✕
+                            </button>
+                        ` : ''}
+                    </div>
+                `;
+                list.appendChild(row);
+            });
+
+            updateSettingsUI();
+        }
+
+        function updateSettingsUI() {
+            document.querySelectorAll('.dur-btn').forEach(btn => {
+                const val = Number(btn.dataset.val);
+                if (val === state.settings.alibiDuration) {
+                    btn.className = 'dur-btn min-h-[48px] rounded-xl font-mono text-sm font-extrabold border bg-amber-500 text-stone-950 border-amber-400 shadow';
+                } else {
+                    btn.className = 'dur-btn min-h-[48px] rounded-xl font-mono text-sm font-extrabold border bg-stone-900 text-stone-300 border-stone-700';
+                }
+            });
+
+            document.querySelectorAll('.int-btn').forEach(btn => {
+                const val = Number(btn.dataset.val);
+                if (val === state.settings.interrogationDuration) {
+                    btn.className = 'int-btn min-h-[48px] rounded-xl font-mono text-sm font-extrabold border bg-amber-500 text-stone-950 border-amber-400 shadow';
+                } else {
+                    btn.className = 'int-btn min-h-[48px] rounded-xl font-mono text-sm font-extrabold border bg-stone-900 text-stone-300 border-stone-700';
+                }
+            });
+
+            const sw = document.getElementById('suddenModeSwitch');
+            const knob = document.getElementById('suddenModeKnob');
+            const hint = document.getElementById('suddenHintText');
+            const triggerSec = Math.round(state.settings.alibiDuration * 0.58);
+
+            if (state.settings.suddenClueEnabled) {
+                sw.className = 'w-14 h-8 rounded-full p-1 transition-colors duration-200 bg-red-600 shrink-0 flex items-center cursor-pointer';
+                knob.className = 'w-6 h-6 rounded-full bg-white shadow transform translate-x-6 transition-transform duration-200';
+                hint.textContent = `Третья полароид-улика вбросится со звуком сирены на ${triggerSec}-й секунде оправдания.`;
+            } else {
+                sw.className = 'w-14 h-8 rounded-full p-1 transition-colors duration-200 bg-stone-700 shrink-0 flex items-center cursor-pointer';
+                knob.className = 'w-6 h-6 rounded-full bg-stone-300 shadow transform translate-x-0 transition-transform duration-200';
+                hint.textContent = 'Авто-вброс выключен. Третью улику можно будет подкинуть вручную.';
+            }
+        }
+
+        function setAlibiDuration(sec) {
+            state.settings.alibiDuration = sec;
+            saveToStorage();
+            updateSettingsUI();
+            TmaBridge.hapticImpact('light');
+            SoundFX.tick(false);
+        }
+
+        function setInterrogationDuration(sec) {
+            state.settings.interrogationDuration = sec;
+            saveToStorage();
+            updateSettingsUI();
+            TmaBridge.hapticImpact('light');
+            SoundFX.tick(false);
+        }
+
+        function toggleSuddenModeSetting() {
+            state.settings.suddenClueEnabled = !state.settings.suddenClueEnabled;
+            saveToStorage();
+            updateSettingsUI();
+            TmaBridge.hapticImpact('light');
+            SoundFX.tick(false);
+        }
+
+        function cyclePlayerAvatar(id) {
+            const p = state.players.find(item => item.id === id);
+            if (!p) return;
+            const curIdx = NOIR_AVATARS.indexOf(p.avatar);
+            p.avatar = NOIR_AVATARS[(curIdx + 1) % NOIR_AVATARS.length];
+            saveToStorage();
+            TmaBridge.hapticImpact('light');
+            renderLobby();
+        }
+
+        function addPlayer(e) {
+            e.preventDefault();
+            const input = document.getElementById('newPlayerName');
+            const name = input.value.trim();
+            if (!name) return;
+            if (state.players.length >= 8) {
+                showToast("⚠️ Максимум 8 игроков в одной партии");
+                return;
+            }
+            const avatar = NOIR_AVATARS[state.players.length % NOIR_AVATARS.length];
+            state.players.push({
+                id: state.nextPlayerId++,
+                name: name,
+                avatar: avatar,
+                score: 0
+            });
+            input.value = '';
+            saveToStorage();
+            TmaBridge.hapticImpact('light');
+            renderLobby();
+        }
+
+        function removePlayer(id) {
+            if (state.players.length <= 3) {
+                showToast("⚠️ Для игры нужно минимум 3 участника");
+                return;
+            }
+            state.players = state.players.filter(p => p.id !== id);
+            if (state.suspectIndex >= state.players.length) state.suspectIndex = 0;
+            saveToStorage();
+            TmaBridge.hapticImpact('light');
+            renderLobby();
+        }
+
+        function renamePlayer(id, newName) {
+            const p = state.players.find(item => item.id === id);
+            if (p && newName.trim()) {
+                p.name = newName.trim();
+                saveToStorage();
+                renderLobby();
+                renderGameScoreboard();
+            }
+        }
+
+        function resetLeaderboardConfirm() {
+            TmaBridge.hapticImpact('medium');
+            document.getElementById('customModalTitle').textContent = 'Обнулить таблицу лидеров?';
+            document.getElementById('customModalText').textContent = 'Очки всех игроков станут равны 0.';
+            document.getElementById('customModalConfirm').onclick = () => {
+                state.players.forEach(p => p.score = 0);
+                saveToStorage();
+                renderLobby();
+                renderGameScoreboard();
+                closeCustomModal();
+                showToast('🔄 Счёт игроков обнулён');
+            };
+            document.getElementById('customModal').classList.remove('hidden');
+        }
+
+        function startGameFromLobby() {
+            SoundFX.init();
+            SoundFX.tick(true);
+            TmaBridge.hapticImpact('medium');
+            state.screen = 'game';
+            document.getElementById('lobbyScreen').classList.add('hidden');
+            document.getElementById('gameScreen').classList.remove('hidden');
+            document.getElementById('backToLobbyBtn').classList.remove('hidden');
+
+            if (!state.currentCase) {
+                resetDecks();
+                drawNextCase();
+            }
+            renderGameScoreboard();
+            setPhase('briefing');
+            setTimeout(drawRedThreads, 60);
+        }
+
+        function returnToLobbyConfirm() {
+            clearAllTimers();
+            releaseScreenWakeLock();
+            TmaBridge.hapticImpact('light');
+            state.screen = 'lobby';
+            document.getElementById('gameScreen').classList.add('hidden');
+            document.getElementById('lobbyScreen').classList.remove('hidden');
+            document.getElementById('backToLobbyBtn').classList.add('hidden');
+            renderLobby();
+        }
+
+        // =========================================================================
+        // 8. ИГРОВОЙ СТОЛ, КОЛОДА ДЕЛ И ТАБЛИЦА СЛЕДСТВИЯ
+        // =========================================================================
+        function resetDecks() {
+            state.unusedCaseIndices = CASES_DB.map((_, idx) => idx);
+            state.usedCasesCount = 0;
+            state.unusedSuddenIndices = SUDDEN_CLUES_DB.map((_, idx) => idx);
+        }
+
+        function drawNextCase() {
+            if (state.unusedCaseIndices.length === 0) {
+                resetDecks();
+                showToast("🔄 Колода перемешана!");
+            }
+            const randPos = Math.floor(Math.random() * state.unusedCaseIndices.length);
+            const caseIndex = state.unusedCaseIndices.splice(randPos, 1)[0];
+            state.currentCase = CASES_DB[caseIndex];
+            state.usedCasesCount++;
+
+            state.suddenClueTriggered = false;
+            state.skepticismCount = 0;
+            state.secretsPinnedOpen = false;
+            revealSecrets(false);
+
+            const numStr = String(state.currentCase.id).padStart(2, '0');
+            document.getElementById('caseNumberTag').textContent = `ДЕЛО №${numStr}`;
+            document.getElementById('crimeText').textContent = state.currentCase.crime;
+
+            document.getElementById('clue1Text').textContent = state.currentCase.clues[0];
+            document.getElementById('clue1Illustration').innerHTML = getClueSvgIllustration(state.currentCase.clues[0]);
+
+            document.getElementById('clue2Text').textContent = state.currentCase.clues[1];
+            document.getElementById('clue2Illustration').innerHTML = getClueSvgIllustration(state.currentCase.clues[1]);
+
+            document.getElementById('secretWord1').textContent = state.currentCase.secret_words[0];
+            document.getElementById('secretWord2').textContent = state.currentCase.secret_words[1];
+            document.getElementById('secretWord3').textContent = state.currentCase.secret_words[2];
+
+            document.getElementById('polaroidCard3').classList.add('hidden');
+            document.getElementById('verdictStampEl').classList.add('hidden');
+            document.getElementById('skepticismBadge').textContent = '0';
+            document.getElementById('boardSkepticismTag').textContent = '0';
+
+            document.getElementById('deckCounterBadge').textContent = `Дело ${state.usedCasesCount} из ${CASES_DB.length}`;
+            document.getElementById('deckCounterMobile').textContent = `${state.usedCasesCount}/${CASES_DB.length}`;
+
+            document.getElementById('startAlibiBtn').innerHTML = `<span>🎙️</span> НАЧАТЬ ОПРАВДАНИЕ (${state.settings.alibiDuration} СЕК)`;
+
+            setTimeout(drawRedThreads, 60);
+        }
+
+        function skipToNextCase() {
+            SoundFX.tick(false);
+            TmaBridge.hapticImpact('light');
+            drawNextCase();
+            showToast("📂 Открыто новое дело из архива");
+        }
+
+        function renderGameScoreboard() {
+            const list = document.getElementById('gameScoreboardList');
+            list.innerHTML = '';
+
+            if (state.suspectIndex >= state.players.length) state.suspectIndex = 0;
+
+            state.players.forEach((p, idx) => {
+                const isSuspect = idx === state.suspectIndex;
+                const row = document.createElement('div');
+                row.className = `flex items-center justify-between gap-2 p-2.5 rounded-xl border transition ${
+                    isSuspect 
+                        ? 'bg-amber-500/15 border-amber-500/50' 
+                        : 'bg-stone-900/90 border-stone-800'
+                }`;
+                row.innerHTML = `
+                    <div class="flex items-center gap-2 min-w-0">
+                        <button 
+                            type="button"
+                            onclick="setSuspect(${idx})" 
+                            title="Сделать подозреваемым"
+                            class="w-9 h-9 rounded-lg flex items-center justify-center text-base shrink-0 ${
+                                isSuspect ? 'bg-amber-500 text-stone-950 font-black' : 'bg-stone-800'
+                            }">
+                            ${p.avatar}
+                        </button>
+                        <span class="text-xs sm:text-sm font-bold text-white truncate">${escapeHtml(p.name)}</span>
+                    </div>
+                    <span class="px-2 py-1 rounded-lg bg-stone-950 border border-stone-800 font-mono text-xs sm:text-sm font-extrabold ${
+                        p.score > 0 ? 'text-emerald-400' : p.score < 0 ? 'text-red-400' : 'text-stone-300'
+                    }">
+                        ${p.score}
+                    </span>
+                `;
+                list.appendChild(row);
+            });
+
+            const suspect = state.players[state.suspectIndex];
+            if (suspect) {
+                document.getElementById('sidebarSuspectAvatar').textContent = suspect.avatar;
+                document.getElementById('sidebarSuspectName').textContent = suspect.name;
+                document.getElementById('cardSuspectName').textContent = suspect.name;
+                document.getElementById('verdictSuspectName').textContent = suspect.name;
+            }
+        }
+
+        function setSuspect(idx) {
+            state.suspectIndex = idx;
+            TmaBridge.hapticImpact('light');
+            renderGameScoreboard();
+            if (state.phase === 'verdict') renderVerdictPhase();
+            showToast(`🕵️ Под подозрением: ${state.players[idx].name}`);
+        }
+
+        // =========================================================================
+        // 10. ЕДИНЫЙ МЕНЕДЖЕР ТАЙМЕРА И ИГРОВОЙ ЦИКЛ (ФАЗЫ 1–4)
+        // =========================================================================
+        function clearAllTimers() {
+            if (state.activeTimerId !== null) {
+                clearInterval(state.activeTimerId);
+                state.activeTimerId = null;
+            }
+        }
+
+        function startPhaseTimer(seconds, onTick, onComplete) {
+            clearAllTimers();
+            let remaining = seconds;
+
+            state.activeTimerId = setInterval(() => {
+                if (state.phase === 'alibi' && state.alibiPaused) return;
+
+                remaining--;
+                if (typeof onTick === 'function') {
+                    onTick(remaining);
+                }
+
+                if (remaining <= 0) {
+                    clearAllTimers();
+                    if (typeof onComplete === 'function') {
+                        onComplete();
+                    }
+                }
+            }, 1000);
+        }
+
+        function setPhase(phaseName) {
+            state.phase = phaseName;
+            clearAllTimers();
+
+            const badges = {
+                briefing: document.getElementById('stepBadge1'),
+                alibi: document.getElementById('stepBadge2'),
+                interrogation: document.getElementById('stepBadge3'),
+                verdict: document.getElementById('stepBadge4')
+            };
+
+            Object.entries(badges).forEach(([key, el]) => {
+                if (key === phaseName) {
+                    el.className = 'py-2 px-1 rounded-xl bg-amber-500 text-stone-950 font-black transition shadow truncate';
+                } else {
+                    el.className = 'py-2 px-1 rounded-xl text-stone-400 transition truncate';
+                }
+            });
+
+            document.getElementById('phase1Controls').classList.toggle('hidden', phaseName !== 'briefing');
+            document.getElementById('phase2Controls').classList.toggle('hidden', phaseName !== 'alibi');
+            document.getElementById('phase3Controls').classList.toggle('hidden', phaseName !== 'interrogation');
+            document.getElementById('phase4Controls').classList.toggle('hidden', phaseName !== 'verdict');
+
+            setTimeout(drawRedThreads, 60);
+        }
+
+        // --- ФАЗА 2: АЛИБИ ---
+        function startAlibiPhase() {
+            if (state.phase === 'alibi' && state.activeTimerId !== null) return;
+
+            SoundFX.init();
+            SoundFX.tick(true);
+            TmaBridge.hapticImpact('medium');
+            requestScreenWakeLock();
+
+            state.secretsPinnedOpen = false;
+            revealSecrets(false);
+
+            const totalSec = state.settings.alibiDuration;
+            // Пропорциональный момент вброса (58% от длительности: 26с из 45с, 35с из 60с, 52с из 90с)
+            const elapsedTriggerSec = Math.round(totalSec * 0.58);
+            const suddenTriggerRemaining = totalSec - elapsedTriggerSec;
+
+            state.alibiTimeLeft = totalSec;
+            state.alibiPaused = false;
+            updateAlibiTimerUI();
+            setPhase('alibi');
+
+            startPhaseTimer(
+                totalSec,
+                (remaining) => {
+                    state.alibiTimeLeft = remaining;
+                    updateAlibiTimerUI();
+
+                    if (state.settings.suddenClueEnabled && remaining === suddenTriggerRemaining && !state.suddenClueTriggered) {
+                        triggerSuddenClue();
+                    } else if (remaining > 0) {
+                        const isUrgent = remaining <= 5;
+                        SoundFX.tick(remaining <= 10);
+                        if (isUrgent) TmaBridge.hapticImpact('light');
+                    }
+                },
+                () => {
+                    SoundFX.gong();
+                    TmaBridge.hapticNotify('warning');
+                    startInterrogationPhase();
+                }
+            );
+        }
+
+                if (state.alibiTimeLeft <= 0) {
+                    SoundFX.gong();
+                    TmaBridge.hapticNotify('warning');
+                    startInterrogationPhase();
+                }
+            }, 1000);
+        }
+
+        function updateAlibiTimerUI() {
+            const display = document.getElementById('alibiTimerDisplay');
+            const bar = document.getElementById('alibiProgressBar');
+            const pauseBtn = document.getElementById('pauseAlibiBtn');
+
+            display.textContent = String(state.alibiTimeLeft).padStart(2, '0');
+            const pct = Math.max(0, (state.alibiTimeLeft / state.settings.alibiDuration) * 100);
+            bar.style.width = `${pct}%`;
+
+            if (state.alibiTimeLeft <= 10) {
+                display.classList.add('text-red-500', 'animate-pulse-fast');
+                display.classList.remove('text-amber-400');
+            } else {
+                display.classList.remove('text-red-500', 'animate-pulse-fast');
+                display.classList.add('text-amber-400');
+            }
+
+            pauseBtn.textContent = state.alibiPaused ? '▶️ Продолжить' : '⏸️ Пауза';
+        }
+
+        function toggleAlibiPause() {
+            state.alibiPaused = !state.alibiPaused;
+            TmaBridge.hapticImpact('light');
+            updateAlibiTimerUI();
+        }
+
+        // Вброс третьей полароид-карточки с красной нитью и сиреной
+        function triggerSuddenClue() {
+            SoundFX.siren();
+            TmaBridge.hapticNotify('error');
+
+            if (state.unusedSuddenIndices.length === 0) {
+                state.unusedSuddenIndices = SUDDEN_CLUES_DB.map((_, idx) => idx);
+                showToast("🔄 Колода внезапных улик перемешана!");
+            }
+            const randPos = Math.floor(Math.random() * state.unusedSuddenIndices.length);
+            const clueIdx = state.unusedSuddenIndices.splice(randPos, 1)[0];
+            const clueText = SUDDEN_CLUES_DB[clueIdx];
+
+            state.suddenClueTriggered = true;
+
+            const card3 = document.getElementById('polaroidCard3');
+            document.getElementById('suddenClueText').textContent = clueText;
+
+            card3.classList.remove('hidden', 'animate-polaroid-drop');
+            void card3.offsetWidth;
+            card3.classList.add('animate-polaroid-drop');
+
+            drawRedThreads();
+            card3.addEventListener('animationend', () => drawRedThreads(), { once: true });
+        }
+            const randPos = Math.floor(Math.random() * state.unusedSuddenIndices.length);
+            const clueIdx = state.unusedSuddenIndices.splice(randPos, 1)[0];
+            const clueText = SUDDEN_CLUES_DB[clueIdx];
+
+            state.suddenClueTriggered = true;
+
+            const card3 = document.getElementById('polaroidCard3');
+            document.getElementById('suddenClueText').textContent = clueText;
+
+            card3.classList.remove('hidden', 'animate-polaroid-drop');
+            void card3.offsetWidth;
+            card3.classList.add('animate-polaroid-drop');
+
+            setTimeout(drawRedThreads, 40);
+            setTimeout(drawRedThreads, 480);
+        }
+
+        // Кнопка Детективов «Сомнительно!»
+        function incrementSkepticism() {
+            SoundFX.gavel();
+            TmaBridge.hapticImpact('heavy');
+            state.skepticismCount++;
+            document.getElementById('skepticismBadge').textContent = state.skepticismCount;
+            document.getElementById('boardSkepticismTag').textContent = state.skepticismCount;
+
+            const board = document.getElementById('corkboardContainer');
+            board.classList.remove('animate-board-shake');
+            void board.offsetWidth;
+            board.classList.add('animate-board-shake');
+        }
+
+        // --- ФАЗА 3: ПЕРЕКРЁСТНЫЙ ДОПРОС ---
+        function startInterrogationPhase() {
+            if (state.phase === 'interrogation' && state.activeTimerId !== null) return;
+
+            TmaBridge.hapticImpact('medium');
+            state.interrogationTimeLeft = state.settings.interrogationDuration;
+            document.getElementById('interrogationTimerDisplay').textContent = String(state.interrogationTimeLeft).padStart(2, '0');
+
+            const c1 = state.currentCase.clues[0];
+            const c2 = state.currentCase.clues[1];
+            const promptsEl = document.getElementById('interrogationPromptsList');
+            promptsEl.innerHTML = `
+                <li>«Зачем вам в тот момент понадобился предмет «${escapeHtml(c1)}»?»</li>
+                <li>«Как именно «${escapeHtml(c2)}» оказался на месте происшествия?»</li>
+            `;
+
+            setPhase('interrogation');
+
+            startPhaseTimer(
+                state.settings.interrogationDuration,
+                (remaining) => {
+                    state.interrogationTimeLeft = remaining;
+                    const disp = document.getElementById('interrogationTimerDisplay');
+                    disp.textContent = String(remaining).padStart(2, '0');
+
+                    if (remaining > 0 && remaining <= 5) {
+                        SoundFX.tick(true);
+                        TmaBridge.hapticImpact('light');
+                    }
+                },
+                () => {
+                    SoundFX.gong();
+                    TmaBridge.hapticNotify('warning');
+                    startVerdictPhase();
+                }
+            );
+        }
+
+                if (state.interrogationTimeLeft <= 0) {
+                    SoundFX.gong();
+                    TmaBridge.hapticNotify('warning');
+                    startVerdictPhase();
+                }
+            }, 1000);
+        }
+
+        // --- ФАЗА 4: ВЕРДИКТ И ПОДСЧЁТ ОЧКОВ ---
+        function startVerdictPhase() {
+            releaseScreenWakeLock();
+            TmaBridge.hapticImpact('medium');
+            state.secretsPinnedOpen = true;
+            revealSecrets(true);
+
+            setPhase('verdict');
+            renderVerdictPhase();
+        }
+
+        function renderVerdictPhase() {
+            const suspect = state.players[state.suspectIndex];
+            const detectives = state.players.filter((_, idx) => idx !== state.suspectIndex);
+
+            document.getElementById('verdictSuspectName').textContent = suspect.name;
+            document.getElementById('verdictSkepticismCount').textContent = state.skepticismCount;
+            document.getElementById('penaltyCheckbox').checked = false;
+
+            const defaultDetId = detectives.length > 0 ? detectives[0].id : null;
+            state.wordOutcomes = [
+                { status: 'used_safe', detectiveId: defaultDetId },
+                { status: 'used_safe', detectiveId: defaultDetId },
+                { status: 'unused', detectiveId: defaultDetId }
+            ];
+
+            const wordsContainer = document.getElementById('verdictWordsContainer');
+            wordsContainer.innerHTML = '';
+
+            state.currentCase.secret_words.forEach((word, wIdx) => {
+                const outcome = state.wordOutcomes[wIdx];
+                const detOptions = detectives.map(d => `<option value="${d.id}">${d.avatar} ${escapeHtml(d.name)}</option>`).join('');
+
+                const row = document.createElement('div');
+                row.className = 'bg-stone-900/95 border border-stone-800 rounded-2xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5';
+                row.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-md bg-emerald-500/20 text-emerald-400 font-mono text-xs font-bold flex items-center justify-center shrink-0">${wIdx + 1}</span>
+                        <span class="font-mono text-base font-black text-emerald-300">${escapeHtml(word)}</span>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select 
+                            onchange="updateWordStatus(${wIdx}, this.value)"
+                            class="min-h-[44px] flex-1 sm:flex-initial bg-stone-950 border border-stone-700 rounded-xl px-3 text-xs sm:text-sm font-bold text-white focus:outline-none focus:border-amber-500">
+                            <option value="used_safe" ${outcome.status === 'used_safe' ? 'selected' : ''}>✅ Вплетено (+1 Подозр.)</option>
+                            <option value="guessed" ${outcome.status === 'guessed' ? 'selected' : ''}>🎯 Угадано (+2 Детект.)</option>
+                            <option value="unused" ${outcome.status === 'unused' ? 'selected' : ''}>❌ Не использовано (0)</option>
+                        </select>
+
+                        <select 
+                            id="detectiveSelect_${wIdx}"
+                            onchange="updateWordDetective(${wIdx}, this.value)"
+                            class="${outcome.status === 'guessed' ? '' : 'hidden'} min-h-[44px] bg-amber-500/15 border border-amber-500/40 rounded-xl px-3 text-xs sm:text-sm font-bold text-amber-300 focus:outline-none">
+                            ${detOptions}
+                        </select>
+                    </div>
+                `;
+                wordsContainer.appendChild(row);
+            });
+
+            state.detectiveVotes = {};
+            detectives.forEach(d => {
+                state.detectiveVotes[d.id] = 'lie';
+            });
+            renderDetectiveVotesUI();
+            recalculatePreviewScores();
+        }
+
+        function renderDetectiveVotesUI() {
+            const detectives = state.players.filter((_, idx) => idx !== state.suspectIndex);
+            const container = document.getElementById('detectiveVotesList');
+            container.innerHTML = '';
+
+            detectives.forEach(d => {
+                const vote = state.detectiveVotes[d.id] || 'lie';
+                const isBelieve = vote === 'believe';
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.onclick = () => toggleDetectiveVote(d.id);
+                btn.className = `min-h-[48px] p-3 rounded-xl border flex items-center justify-between gap-2 transition ${
+                    isBelieve 
+                        ? 'bg-emerald-950/50 border-emerald-500/50 text-emerald-200' 
+                        : 'bg-red-950/40 border-red-500/40 text-red-200'
+                }`;
+                btn.innerHTML = `
+                    <span class="font-bold text-xs sm:text-sm flex items-center gap-2 truncate">
+                        <span>${d.avatar}</span>
+                        <span class="truncate">${escapeHtml(d.name)}</span>
+                    </span>
+                    <span class="px-2.5 py-1 rounded-lg font-mono text-xs font-black uppercase shrink-0 ${
+                        isBelieve ? 'bg-emerald-500 text-stone-950' : 'bg-red-600 text-white'
+                    }">
+                        ${isBelieve ? '👍 ВЕРЮ' : '👎 ВРЁТ'}
+                    </span>
+                `;
+                container.appendChild(btn);
+            });
+        }
+
+        function toggleDetectiveVote(detId) {
+            state.detectiveVotes[detId] = state.detectiveVotes[detId] === 'believe' ? 'lie' : 'believe';
+            SoundFX.tick(false);
+            TmaBridge.hapticImpact('light');
+            renderDetectiveVotesUI();
+            recalculatePreviewScores();
+        }
+
+        function updateWordStatus(wordIdx, newStatus) {
+            state.wordOutcomes[wordIdx].status = newStatus;
+            const detSelect = document.getElementById(`detectiveSelect_${wordIdx}`);
+            if (detSelect) detSelect.classList.toggle('hidden', newStatus !== 'guessed');
+            TmaBridge.hapticImpact('light');
+            recalculatePreviewScores();
+        }
+
+        function updateWordDetective(wordIdx, detId) {
+            state.wordOutcomes[wordIdx].detectiveId = Number(detId);
+            recalculatePreviewScores();
+        }
+
+        function calculateRoundDeltas() {
+            const deltas = {};
+            state.players.forEach(p => deltas[p.id] = 0);
+
+            const suspect = state.players[state.suspectIndex];
+            const detectives = state.players.filter((_, idx) => idx !== state.suspectIndex);
+
+            let believeCount = 0;
+            let lieCount = 0;
+
+            detectives.forEach(d => {
+                if (state.detectiveVotes[d.id] === 'believe') {
+                    believeCount++;
+                } else {
+                    lieCount++;
+                }
+            });
+
+            deltas[suspect.id] += believeCount;
+
+            if (lieCount > believeCount) {
+                detectives.forEach(d => {
+                    if (state.detectiveVotes[d.id] === 'lie') {
+                        deltas[d.id] += 1;
+                    }
+                });
+            }
+
+            state.wordOutcomes.forEach(item => {
+                if (item.status === 'used_safe') {
+                    deltas[suspect.id] += 1;
+                } else if (item.status === 'guessed' && item.detectiveId && deltas[item.detectiveId] !== undefined) {
+                    deltas[item.detectiveId] += 2;
+                }
+            });
+
+            if (document.getElementById('penaltyCheckbox').checked) {
+                deltas[suspect.id] -= 1;
+            }
+
+            return { deltas, believeCount, lieCount };
+        }
+
+        function recalculatePreviewScores() {
+            const { deltas } = calculateRoundDeltas();
+            const preview = document.getElementById('roundScorePreview');
+            preview.innerHTML = '';
+
+            state.players.forEach(p => {
+                const d = deltas[p.id] || 0;
+                const sign = d > 0 ? `+${d}` : `${d}`;
+                const badgeClass = d > 0 
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' 
+                    : d < 0 
+                        ? 'bg-red-500/15 border-red-500/40 text-red-300' 
+                        : 'bg-stone-950 border-stone-800 text-stone-400';
+
+                const el = document.createElement('span');
+                el.className = `px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 ${badgeClass}`;
+                el.innerHTML = `${p.avatar} ${escapeHtml(p.name)}: <strong class="font-mono text-sm">${sign}</strong>`;
+                preview.appendChild(el);
+            });
+        }
+
+        function commitScoresWithStamp() {
+            const btn = document.getElementById('commitVerdictBtn');
+            btn.disabled = true;
+
+            const { deltas, believeCount, lieCount } = calculateRoundDeltas();
+            const believed = believeCount >= lieCount;
+
+            SoundFX.stamp();
+            TmaBridge.hapticNotify(believed ? 'success' : 'warning');
+
+            const stampWrap = document.getElementById('verdictStampEl');
+            const stampText = document.getElementById('verdictStampText');
+
+            if (believed) {
+                stampText.textContent = 'ВЕРЮ';
+                stampText.className = 'ink-stamp px-5 py-1.5 rounded-xl font-mono text-4xl sm:text-5xl font-black text-emerald-700 border-emerald-700 bg-emerald-500/15 animate-stamp-slam';
+            } else {
+                stampText.textContent = 'ВРЁТ!';
+                stampText.className = 'ink-stamp px-5 py-1.5 rounded-xl font-mono text-4xl sm:text-5xl font-black text-red-700 border-red-700 bg-red-500/15 animate-stamp-slam';
+            }
+            stampWrap.classList.remove('hidden');
+
+            // Прокручиваем наверх к доске, чтобы на телефоне был виден удар штампа
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+
+            state.players.forEach(p => {
+                p.score += (deltas[p.id] || 0);
+            });
+            saveToStorage();
+            renderGameScoreboard();
+
+            setTimeout(() => {
+                btn.disabled = false;
+                state.suspectIndex = (state.suspectIndex + 1) % state.players.length;
+                renderGameScoreboard();
+                drawNextCase();
+                setPhase('briefing');
+                showToast(`🏆 Очки сохранены! Следующий: ${state.players[state.suspectIndex].name}`);
+            }, 1450);
+        }
+
+        // =========================================================================
+        // 11. УТИЛИТЫ, ПРАВИЛА И УВЕДОМЛЕНИЯ
+        // =========================================================================
+        function toggleSound() {
+            SoundFX.enabled = !SoundFX.enabled;
+            document.getElementById('soundIconOn').classList.toggle('hidden', !SoundFX.enabled);
+            document.getElementById('soundIconOff').classList.toggle('hidden', SoundFX.enabled);
+            document.getElementById('soundLabel').textContent = SoundFX.enabled ? 'Звук ВКЛ' : 'Звук ВЫКЛ';
+            TmaBridge.hapticImpact('light');
+            if (SoundFX.enabled) SoundFX.tick(false);
+        }
+
+        function openRulesModal() {
+            TmaBridge.hapticImpact('light');
+            document.getElementById('rulesModal').classList.remove('hidden');
+        }
+
+        function closeRulesModal() {
+            document.getElementById('rulesModal').classList.add('hidden');
+        }
+
+        function closeCustomModal() {
+            document.getElementById('customModal').classList.add('hidden');
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('toastNotification');
+            document.getElementById('toastText').textContent = msg;
+            toast.classList.remove('hidden');
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.add('hidden'), 3200);
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        window.onload = function() {
+            TmaBridge.init();
+            loadFromStorage();
+            resetDecks();
+            renderLobby();
+
+            // ResizeObserver для автоматического пересчёта красных нитей при изменении размеров доски
+            if ('ResizeObserver' in window) {
+                const boardEl = document.getElementById('corkboardContainer');
+                if (boardEl) {
+                    const ro = new ResizeObserver(() => drawRedThreads());
+                    ro.observe(boardEl);
+                }
+            }
+        };
+    </script>
+</body>
+</html>
